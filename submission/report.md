@@ -67,19 +67,42 @@ Nhóm hoàn thiện `convert_with` và `infer_convention` trong `src/lab25/probe
 
 ## 3. Token-Budget Sweep
 
-TODO: bảng token_sweep.csv; nhận xét max_pixels → visual_tokens / latency / memory.
-**Sweet spot** = max_pixels thấp nhất mà box hư hại còn sống (IoU ≥ 0.5). Đây là cấu hình nhóm khuyến nghị.
-Main và stress không gửi max_pixels, nên các prediction đó chạy ở mặc định của notebook (401408).
+Nhóm hoàn thiện `find_sweet_spot` trong `src/lab25/sweep.py` và chạy `python src/run_lab.py sweep --levels 100352 200704 401408 802816` trên cùng ảnh độ phân giải cao `sweep_damage.jpg` (`1922×2560`, gold box `[325, 378, 392, 424]`) và cùng một prompt (`prompt_sha256 = b969d64edc29e998d345ab8098dba8fa84e75cd88e87948f074381e5cf56e8f0`).
+
+| max_pixels | processed_image_wh | visual_tokens | latency_ms | peak_memory_mb | pred_box_norm1000 | iou_damage | box_survived | trace_id |
+|---:|---|---:|---:|---:|---|---:|---|---|
+| `100352` | `256×352` | `88` | `4605.4` | `2110.7` | `[324, 380, 386, 416]` | `0.7043` | `True` | `c08bbeb4d3574097` |
+| `200704` | `384×512` | `192` | `4671.1` | `2132.3` | `[330, 383, 390, 422]` | `0.7592` | `True` | `031a861ef6b04e5c` |
+| `401408` | `544×704` | `374` | `4903.7` | `2191.6` | `[222, 130, 753, 929]` | `0.0073` | `False` | `46276367df1942c1` |
+| `802816` | `768×1024` | `768` | `5328.1` | `2444.1` | `[329, 380, 390, 420]` | `0.7917` | `True` | `44b8670772d64a2f` |
+
+- **Quan hệ ngân sách – visual tokens – độ trễ – bộ nhớ:** Khi `max_pixels` tăng gấp 8 lần (`100352 → 802816`), kích thước server xử lý tăng theo bội số 32 (`256×352 → 768×1024`), kéo theo `visual_tokens` tăng gần tuyến tính 8,7 lần (`88 → 768`). `latency_ms` tăng đều từ `4605.4 ms` lên `5328.1 ms` (+15,7%) và `peak_memory_mb` tăng từ `2110.7 MB` lên `2444.1 MB` (+333,4 MB), không gặp OOM trên GPU T4 ở cả 4 mức.
+- **Sweet spot:** **`100352`** (mức `max_pixels` thấp nhất đạt `IoU ≥ 0.5`, với `IoU = 0.7043` chỉ tốn `88` visual tokens). Ở mức `200704` (`192` tokens) IoU tăng lên `0.7592` và đạt cao nhất `0.7917` ở `802816` (`768` tokens). Đáng chú ý, tại `401408` mô hình khoanh rộng toàn bộ thân thùng carton (`[222, 130, 753, 929]`, `IoU = 0.0073`) thay vì vết thủng nhỏ — cho thấy grounding trên khuyết tật nhỏ có thể dao động không đơn điệu giữa mức vật thể và mức vết hỏng khi đổi tỉ lệ resize.
+- **Cấu hình thực chạy của `main` và `stress`:** Lệnh `main` và `stress` không truyền tham số `max_pixels`, do đó toàn bộ prediction của hai tập này chạy ở cấu hình mặc định của server notebook là **`DEFAULT_MAX_PIXELS = 401408`** (sweet spot `100352` là khuyến nghị của nhóm, không sửa CLI để áp vào `main`/`stress`).
 
 ## 4. Region IoU & Decision Accuracy
 
-TODO: bảng per-image (IoU, IoU@0.5, decision, gold, strict joint) cho damage / pod / invoice;
-báo riêng mIoU, IoU@0.5, Decision Accuracy và Strict Joint Pass (kèm 95% Wilson CI).
-Tuỳ chọn — bảng 2×2 (đếm số ảnh main), ô "decision đúng nhưng bằng chứng sai" là lỗi nguy hiểm nhất vì nhìn như đúng (TODO: thay tên ô bằng số ảnh, xoá chữ TODO khi điền):
+Nhóm hoàn thiện `enforce_consistency` (`src/lab25/pipeline.py`), `norm1000_to_pixels` và `draw_overlay` (`src/lab25/overlay.py`), chạy `python src/run_lab.py main` (pipeline chỉ truyền trường input, không đọc gold) và `python src/run_lab.py overlays`. Cả 3 prediction đều hợp lệ theo `prediction_errors`, không cần sửa schema (`consistency_fix = None`), tái dựng box từ `raw_traces.jsonl` khớp chính xác (`sai số 0.0 ≤ 1.5`).
+
+| image_id | category | handwriting | trace_id | IoU | IoU@0.5 | decision | gold | decision ✓ | strict joint |
+|---|---|---|---|---:|---|---|---|---:|---:|
+| `dmg_01` | damage | | `84cadd11975642ba` | `0.985` | ✓ | `REJECT` | `REJECT` | ✓ | ✓ |
+| `inv_01` | invoice | yes | `be2da3c95164409b` | `0.947` | ✓ | `APPROVE` | `APPROVE` | ✓ | ✓ |
+| `pod_01` | pod | yes | `880f07da0f154c31` | `0.985` | ✓ | `APPROVE` | `APPROVE` | ✓ | ✓ |
+
+- **mIoU:** `0.972` (`0.9721`)
+- **IoU@0.5:** `3/3 = 1.00` (95% Wilson CI `[0.44, 1.00]`, chính xác `[0.4385, 1.0000]`)
+- **Decision Accuracy:** `3/3 = 1.00` (95% Wilson CI `[0.44, 1.00]`)
+- **Strict Joint Pass** (decision đúng VÀ IoU ≥ 0.5): `3/3 = 1.00` (95% Wilson CI `[0.44, 1.00]`)
+
+Bảng 2×2 đếm số ảnh tập `main` (`N = 3`); ô "đúng quyết định, sai bằng chứng" là lỗi nguy hiểm nhất trong vận hành vì kết quả bề ngoài trông như đúng nhưng không có vùng bằng chứng tin cậy:
+
 | | Box đúng (IoU ≥ 0.5) | Box sai (IoU < 0.5) |
 |---|---|---|
-| Decision đúng | strict pass | **đúng quyết định, sai bằng chứng** |
-| Decision sai | đúng chỗ, sai kết luận | sai cả hai |
+| Decision đúng | 3 | 0 |
+| Decision sai | 0 | 0 |
+
+Dù đạt `3/3` Strict Joint Pass và `mIoU = 0.972` trên mẫu thử, kích thước mẫu `N = 3` tạo ra khoảng tin cậy Wilson 95% rất rộng (`[0.44, 1.00]`), nên kết quả chỉ mang ý nghĩa minh hoạ pipeline hoạt động đúng trên 3 danh mục đại diện chứ chưa đủ khẳng định hiệu năng production.
 
 ## 5. Correct Abstention
 
@@ -94,13 +117,17 @@ Không suy false abstain trên ảnh sạch từ tập chỉ gồm ảnh lỗi/i
 
 ## 7. Handwriting Case
 
-TODO: chọn 1 ca liên quan chữ viết tay và GHI RÕ image_id cùng trace_id của nó (vd `inv_01`; ảnh này phải có
-has_handwriting=true trong gold.jsonl). Đính kèm overlay `overlays/<image_id>.png` (vd `![](overlays/inv_01.png)`);
-TA sẽ đối chiếu với overlay do script chấm tự vẽ. Mô tả bằng lời: gold box ở đâu, pred box ở đâu, model đọc ra gì.
-Phân tích nguyên nhân gốc: lỗi độ phân giải / lỗi ngôn ngữ (đọc sai) / lỗi grounding (khoanh lệch), có bằng chứng
-(raw_response, thử lại với max_pixels cao hơn, crop...). Nếu các ca đã kiểm tra đều thành công, báo cáo trung thực
-kết quả và giới hạn mẫu thử; không tạo hoặc bịa lỗi. Phân tích ca thành công có bằng chứng vẫn đáp ứng mục này.
-Main không có cờ `max_pixels`; dùng bảng sweep và `raw_response`, không sửa CLI để chạy lại.
+- **Ca lựa chọn:** `image_id = inv_01` (`has_handwriting = true` trong `submission/gold.jsonl`), **`trace_id = be2da3c95164409b`**, kích thước server xử lý `544×704` (`374` visual tokens tại mức mặc định `401408`, độ trễ `9377.62 ms`).
+
+![Overlay inv_01](overlays/inv_01.png)
+
+- **Đối chiếu vị trí và nội dung model thực đọc:**
+  - **Gold box (xanh lá):** `[112, 772, 870, 848]` — khoanh sát toàn bộ dòng viết tay `TOTAL 125000 VND` ở cuối trang sổ kẻ ngang.
+  - **Predicted box (đỏ):** `[107, 770, 877, 847]` — bám gần như trùng khít cả nhãn `TOTAL` lẫn con số `125000 VND`, đạt **`IoU = 0.9467`** (`consistency_fix = None`).
+  - **Nội dung thực tế trong `raw_response`:** `{"bbox_2d": [107, 770, 877, 847], "rationale": "The TOTAL amount is clearly written as 125,000 VND on the invoice.", "decision": "APPROVE", "abstain": false, "abstain_reason": null}`. Model đọc đúng chính xác số tiền `125,000 VND`, đối chiếu khớp với `claim_text` (`"Customer requests reimbursement of 125,000 VND."`) và ra quyết định `APPROVE` đúng với `gold_decision`.
+- **Phân tích trung thực ca thành công và giới hạn còn lại:**
+  - **Vì sao thành công ở mức mặc định `401408`:** Dòng `TOTAL 125000 VND` được viết bằng mực xanh đậm trên giấy trắng có độ tương phản cao, cỡ chữ lớn (`~5,8%` diện tích ảnh) và tách biệt rõ khỏi 4 dòng hàng phía trên. Kết hợp với kết quả Token-Budget Sweep (cho thấy ngay cả chi tiết nhỏ `~0,31%` diện tích vẫn định vị tốt ở `100352`–`200704`), độ phân giải xử lý `544×704` đủ để Qwen3-VL-4B vừa nhận dạng số viết tay vừa khoanh vùng chính xác.
+  - **Rủi ro và giới hạn mẫu thử:** Thành công trên `inv_01` chưa chứng minh độ bền với chữ viết tay khó hơn. Thứ nhất, prompt chính chỉ yêu cầu đối chiếu dòng `TOTAL` với claim nên model không cần đọc trọn 4 dòng tiếng Việt có dấu phía trên (`1. Cây xanh 50`, `2. Chậu 10`, `3. Chậu sứ 20`, `4. Cây vàng 45` — vốn ghi tắt đơn vị nghìn đồng), nơi rủi ro sai dấu tiếng Việt hoặc lệch phép cộng số học vẫn tồn tại. Thứ hai, nếu chữ số viết tay nhỏ hơn, viết ngoáy (dễ nhầm `1`/`7`, `2`/`5`), thiếu sáng hoặc mực nhòe thì mức mặc định `401408` vẫn có thể gây lỗi OCR hoặc lệch grounding. Ngoài ra, trên ảnh viết tay thứ hai của tập main (`pod_01`, `trace_id = 880f07da0f154c31`, `IoU = 0.9847`), model chủ yếu dựa vào tín hiệu hình ảnh trao nhận kiện hàng trong `rationale` chứ không trích dẫn chữ viết tay `"Đã Giao / Ký Tên"`, cho thấy chỉ dựa trên một ca thành công là chưa đủ kết luận khả năng đọc chữ viết tay tiếng Việt tổng quát.
 
 ## 8. Kết luận & hạn chế
 

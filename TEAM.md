@@ -44,6 +44,23 @@ Mỗi thành viên sao chép mục mẫu bên dưới, đổi tiêu đề thành
   - Ảnh `sweep_damage.jpg` có vết thủng nhỏ cần đảm bảo điều kiện hình học `0.002 < area_ratio < 0.90` và tránh nhập nhằng vùng hư hại; đã vẽ lưới đối chiếu trực quan từng gold box, kiểm tra bằng `box_errors` và `run_lab.py check` trước khi gọi model.
   - Khi chạy probe thực tế, `probe_damage` có xu hướng khoanh rộng toàn thùng thay vì riêng góc móp trong khi `probe_pod` và `probe_invoice` khớp sát; vẫn giữ nguyên gold đã chốt trước inference (không chỉnh gold theo model), chốt quy ước dựa trên bảng mean IoU của cả 6 giả thuyết và giữ nguyên chuỗi trace cả hai lượt chạy.
 
+## DinhPhucDien-2A202603876
+
+- Vai trò: Token Sweep, Core Pipeline, overlay và ca chữ viết tay
+- Phần đã làm (file / commit):
+  - Nghiệm thu đầu vào CP1–2 từ Khôi trên `main` (`eb0ed7e068d01f4904ea0fa04dd2e271e58750b2`): kiểm tra lại `run_lab.py check`, 14 unit test CP1–2, hash chain 6 dòng và `run_lab.py ping` tới host chung.
+  - Hoàn thiện `find_sweet_spot` trong `src/lab25/sweep.py`, chạy `python src/run_lab.py sweep --levels 100352 200704 401408 802816` xuất `submission/token_sweep.csv` (sweet spot `100352`, giữ nguyên `prompt_sha256`).
+  - Hoàn thiện `enforce_consistency` trong `src/lab25/pipeline.py`, `norm1000_to_pixels` và `draw_overlay` trong `src/lab25/overlay.py`.
+  - Chạy `python src/run_lab.py main` (xuất `submission/predictions_main.jsonl`, đạt `3/3` Strict Joint Pass, `mIoU = 0.9721`) và `python src/run_lab.py overlays` (xuất 3 ảnh PNG `dmg_01.png`, `inv_01.png`, `pod_01.png` trong `submission/overlays/`), nối tiếp `submission/raw_traces.jsonl` lên 13 dòng nguyên vẹn.
+  - Cập nhật `TEAM.md` và hoàn thiện mục 3, 4, 7 của `submission/report.md` (nhánh `feat/dien-cp3-cp4-sweep-main`, commit `feat(pipeline): measure token budgets and ground main decisions`).
+  - Ghi chú về hỗ trợ AI: AI hỗ trợ viết/rà soát code và phản biện nhận xét đánh giá số liệu; phần nghiệm thu đầu vào, chạy thử nghiệm trên endpoint thật, kiểm tra trực quan overlay và chốt phân tích do cá nhân trực tiếp thực hiện.
+- Điều đã hiểu được:
+  - Hiểu rõ đánh đổi giữa ngân sách `max_pixels`, số `visual_tokens`, độ trễ và VRAM trên GPU T4; nhận ra grounding trên vết hư hại nhỏ có thể không đơn điệu theo độ phân giải (ví dụ mức `401408` khoanh rộng cả thùng trong khi `100352`, `200704`, `802816` khoanh sát vết thủng).
+  - Nắm rõ cơ chế Evidence-First và vai trò của `enforce_consistency` trong việc chuẩn hoá decision/reason và ép `ABSTAIN` khi box vi phạm hình học hoặc bị thiếu; phân biệt rõ `IoU@0.5`, `Decision Accuracy` và `Strict Joint Pass` cùng ý nghĩa của khoảng tin cậy Wilson khi `N = 3`.
+- Khó khăn và cách xử lý:
+  - Ở `enforce_consistency`, cần xử lý chặt cả trường hợp toạ độ sau khi làm tròn `round` vẫn có thể vi phạm `box_errors` và tránh làm lệch `consistency_fix` khi đầu ra model đã hợp lệ; đã kiểm chứng bằng toàn bộ 6 test CP3–4 (`test_find_sweet_spot`, `test_enforce_consistency`, `test_draw_overlay`) và 37 test `test_release_guards.py`.
+  - Khi vẽ overlay cho các ảnh có GOLD và PRED rất gần nhau (`IoU > 0.94`), hai nhãn `GOLD`/`PRED` dễ đè lên nhau; đã thêm dịch chuyển ngang cho nhãn `PRED` khi góc trên-trái sát nhau và kiểm tra trực quan từng PNG trong `submission/overlays/`.
+
 ## HoVaTen-MSSV
 
 - Vai trò:

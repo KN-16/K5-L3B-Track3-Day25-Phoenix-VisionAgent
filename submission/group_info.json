@@ -1,9 +1,8 @@
 {
-  "group_name": "TODO",
+  "group_name": "Phoenix",
   "members": [
-    {"name": "TODO", "student_id": "TODO", "role": "Infra & Sweep Lead"},
-    {"name": "TODO", "student_id": "TODO", "role": "Data & Probe Lead"},
-    {"name": "TODO", "student_id": "TODO", "role": "Core Pipeline Lead"},
-    {"name": "TODO", "student_id": "TODO", "role": "Stress Test & QA Lead"}
+    {"name": "Lê Nguyễn Anh Khôi", "student_id": "2A202603755", "role": "Host Kaggle, Data & Probe, kiểm và gán nhãn 13 ảnh"},
+    {"name": "Đinh Phúc Diên", "student_id": "2A202603876", "role": "Token Sweep, Core Pipeline, overlay và ca chữ viết tay"},
+    {"name": "Lê Nguyễn Anh Nhân", "student_id": "2A202603838", "role": "Stress Test & QA, tổng hợp báo cáo và bonus"}
   ]
 }

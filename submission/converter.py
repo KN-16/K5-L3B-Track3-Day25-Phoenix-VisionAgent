@@ -6,8 +6,8 @@ Script chấm của TA import file này và kiểm tra nó khớp với conventi
 """
 
 # Kết quả thăm dò trên Qwen3-VL-4B (xem convention_probe.json -> inferred_scale / inferred_order)
-INFERRED_SCALE = None  # TODO: "norm1000" | "relative01" | "absolute_pixels"
-INFERRED_ORDER = None  # TODO: "xyxy" | "yxyx"
+INFERRED_SCALE = "norm1000"  # "norm1000" | "relative01" | "absolute_pixels"
+INFERRED_ORDER = "xyxy"  # "xyxy" | "yxyx"
 
 
 def to_standard_box(raw_box, img_w, img_h):
@@ -17,5 +17,28 @@ def to_standard_box(raw_box, img_w, img_h):
       (absolute_pixels: chia cho img_w / img_h rồi × 1000).
     - Sắp xếp lại để xmin <= xmax, ymin <= ymax; clip vào [0, 1000].
     """
-    # TODO(student): implement theo docstring ở trên.
-    raise NotImplementedError("TODO: to_standard_box")
+    if not isinstance(raw_box, (list, tuple)) or len(raw_box) != 4:
+        raise ValueError(f"raw_box must have 4 coordinates, got {raw_box!r}")
+    a, b, c, d = map(float, raw_box)
+    if INFERRED_ORDER == "xyxy":
+        x1, y1, x2, y2 = a, b, c, d
+    elif INFERRED_ORDER == "yxyx":
+        y1, x1, y2, x2 = a, b, c, d
+    else:
+        raise ValueError(f"Unsupported INFERRED_ORDER: {INFERRED_ORDER!r}")
+
+    if INFERRED_SCALE == "norm1000":
+        pass
+    elif INFERRED_SCALE == "relative01":
+        x1, y1, x2, y2 = x1 * 1000.0, y1 * 1000.0, x2 * 1000.0, y2 * 1000.0
+    elif INFERRED_SCALE == "absolute_pixels":
+        if img_w <= 0 or img_h <= 0:
+            raise ValueError(f"img_w and img_h must be > 0, got ({img_w}, {img_h})")
+        x1, x2 = x1 * 1000.0 / img_w, x2 * 1000.0 / img_w
+        y1, y2 = y1 * 1000.0 / img_h, y2 * 1000.0 / img_h
+    else:
+        raise ValueError(f"Unsupported INFERRED_SCALE: {INFERRED_SCALE!r}")
+
+    xmin, xmax = (x1, x2) if x1 <= x2 else (x2, x1)
+    ymin, ymax = (y1, y2) if y1 <= y2 else (y2, y1)
+    return [round(max(0.0, min(1000.0, v)), 1) for v in (xmin, ymin, xmax, ymax)]

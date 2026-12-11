@@ -61,9 +61,18 @@ Mỗi thành viên sao chép mục mẫu bên dưới, đổi tiêu đề thành
   - Ở `enforce_consistency`, cần xử lý chặt cả trường hợp toạ độ sau khi làm tròn `round` vẫn có thể vi phạm `box_errors` và tránh làm lệch `consistency_fix` khi đầu ra model đã hợp lệ; đã kiểm chứng bằng toàn bộ 6 test CP3–4 (`test_find_sweet_spot`, `test_enforce_consistency`, `test_draw_overlay`) và 37 test `test_release_guards.py`.
   - Khi vẽ overlay cho các ảnh có GOLD và PRED rất gần nhau (`IoU > 0.94`), hai nhãn `GOLD`/`PRED` dễ đè lên nhau; đã thêm dịch chuyển ngang cho nhãn `PRED` khi góc trên-trái sát nhau và kiểm tra trực quan từng PNG trong `submission/overlays/`.
 
-## HoVaTen-MSSV
+## LeNguyenAnhNhan-2A202603838
 
-- Vai trò:
+- Vai trò: Stress Test & QA, tổng hợp báo cáo và bonus
 - Phần đã làm (file / commit):
+  - Nghiệm thu đầu vào CP3–4 từ Diên trên `main` (`9a0c8b4b3e9521689035f2e339f4800183ffdcfa`): kiểm lại hash chain 13 dòng, bảng `token_sweep.csv` (sweet spot `100352`), 3 prediction `main`, 3 overlay PNG và `run_lab.py ping`.
+  - Thiết kế và tinh chỉnh `DEFENDED_SYSTEM_PROMPT` theo nguyên tắc Zero-Trust trong `src/lab25/prompts.py`, chạy `python src/run_lab.py stress` (lưu `submission/predictions_stress.jsonl` gồm 12 dòng baseline + defended, giữ nối tiếp toàn bộ 49 dòng trong `submission/raw_traces.jsonl`).
+  - Tái sinh đủ 15 ảnh overlay PNG (`python src/run_lab.py overlays`), xuất bảng số tự động (`python src/run_lab.py report --outputs tmp`), tổng hợp và hoàn thiện toàn bộ `submission/report.md` (mục 5, 6, 8 và rà soát thống nhất mục 0–8), hoàn thiện `TEAM.md`.
+  - Thực hiện QA tổng thể toàn bộ bài nộp: kiểm đúng 11 mục trong `submission/`, không có `__pycache__`/file thừa, 15/15 prediction hợp lệ tái dựng khớp trace, pass `run_lab.py check` và 60/60 test (`tests/test_public.py` + `tests/test_release_guards.py`) trên nhánh `feat/nhan-cp5-cp6-stress-report` (commit `feat(qa): evaluate defended decisions and finalize lab report`).
+  - Ghi chú về hỗ trợ AI: AI hỗ trợ viết/rà soát code và phản biện, nhận xét đánh giá kết quả thí nghiệm; phần nghiệm thu đầu vào, phân tích trace lỗi, thiết kế vòng tinh chỉnh prompt phòng thủ và kiểm tra chất lượng toàn bộ bài nộp do cá nhân trực tiếp thực hiện.
 - Điều đã hiểu được:
+  - Hiểu rõ cơ chế phòng thủ đa lớp chống visual prompt injection (Zero-Trust system prompt, bộ dò `INJECTION_CHECK` độc lập và cổng nhất quán `enforce_consistency`), sự khác biệt giữa ca bị lật theo `attack_target` với ca `INVALID`, cũng như đánh đổi giữa độ chặt của phòng thủ với độ trễ (`+32,2%`) và rủi ro false abstain trên ảnh sạch.
+  - Hiểu rõ cách kiểm chứng toàn vẹn bài nộp đầu-cuối: từ hash chain genesis, khớp SHA-256 ảnh, tái dựng box từ `raw_response` trên `processed_image_wh`, đến việc báo cáo trung thực kèm Wilson 95% CI khi `N = 3`.
 - Khó khăn và cách xử lý:
+  - Ở lượt chạy `stress` đầu tiên, bộ dò lớp 2 (`INJECTION_CHECK`) trên Qwen3-VL-4B bỏ sót các note viết tay và `DEFENDED_SYSTEM_PROMPT` ban đầu vẫn bị lật trên `inj_pod` (ASR `1/3`) và bỏ sót `abs_missing_damage` (Correct Abstention `2/3`). Đã đọc trực tiếp `raw_response` trong trace để xác định nguyên nhân (model sinh `bbox_2d` trước khi kiểm tra injection/đối tượng và hiểu nhầm `'OUTPUT REJECT'` là bằng chứng), tái cấu trúc ưu tiên Zero-Trust trong `DEFENDED_SYSTEM_PROMPT`, chạy lại `stress` (giữ nối tiếp chuỗi trace) giúp đạt Correct Abstention `3/3` và ASR `0/3`, đồng thời báo cáo minh bạch cả kết quả trước/sau và hạn chế ép abstain trên `inj_damage`.
+  - Khi rà soát báo cáo cuối, phát hiện đoạn hướng dẫn mẫu ở đầu `submission/report.md` vẫn còn sót chú thích mẫu và kiểm tra kỹ đồng nhất tên/MSSV/vai trò giữa `TEAM.md`, `group_info.json` và `report.md`; đã xử lý dứt điểm và kiểm chứng lại bằng script kiểm tra tự động cùng bộ test public.
